@@ -143,8 +143,8 @@ void kernel_explorer_controller::pause_process(std::uint32_t pid) {
 
 void kernel_explorer_controller::terminate_process(std::uint32_t pid) {
     if (pid == 0) return;
-    send_dbgp(opentm::tm_core::dbgshl::cmd::terminate_game_process, pid, {});
-    emit log_message(QStringLiteral("    <- KE: TERMINATE_GAME_PROCESS pid=0x%1").arg(pid, 8, 16, QChar('0')));
+    send_dbgp(opentm::tm_core::dbgshl::cmd::kill_process, pid, {});
+    emit log_message(QStringLiteral("    <- KE: KILL_PROCESS pid=0x%1").arg(pid, 8, 16, QChar('0')));
 }
 
 void kernel_explorer_controller::on_frame_received(opentm::tm_core::deci3_frame f) {
@@ -243,8 +243,24 @@ void kernel_explorer_controller::on_frame_received(opentm::tm_core::deci3_frame 
             emit containers_ready(p.pid, out);
         }
         break;
+    case cmd::stop_process:
+    case cmd::continue_process:
+    case cmd::kill_process:
+    case cmd::terminate_game_process:
+    case cmd::trigger_core_dump: {
+        const char* name =
+            (p.cmd == cmd::stop_process)      ? "STOP_PROCESS" :
+            (p.cmd == cmd::continue_process)  ? "CONTINUE_PROCESS" :
+            (p.cmd == cmd::kill_process)      ? "KILL_PROCESS" :
+            (p.cmd == cmd::trigger_core_dump) ? "TRIGGER_CORE_DUMP" :
+                                                "TERMINATE_GAME_PROCESS";
+        emit log_message(QStringLiteral("    -> KE: %1 pid=0x%2 result=0x%3")
+            .arg(QLatin1String(name))
+            .arg(p.pid, 8, 16, QChar('0'))
+            .arg(r->result_code, 8, 16, QChar('0')));
+        break;
+    }
     default:
-        
         break;
     }
 }
