@@ -285,6 +285,13 @@ QString host_file_server::resolve(const QString& kit_path) const {
     if (is_absolute) {
         const QString cleaned = normalise_host_path(rel);
         if (is_authorised(cleaned)) return cleaned;
+    } else if (!rel.isEmpty()) {
+        // On POSIX hosts, the target (and strip_app_home) drops the leading '/'
+        // from `/app_home//Users/...`, so an authorised Unix transfer path arrives
+        // as `Users/...`. Match it against authorised transfer paths before falling
+        // back to joining onto `file_server_dir_`.
+        const QString posix_abs = normalise_host_path(QStringLiteral("/") + rel);
+        if (is_authorised(posix_abs)) return posix_abs;
     }
 
     if (file_server_dir_.isEmpty()) return {};
