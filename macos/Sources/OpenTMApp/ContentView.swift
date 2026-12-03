@@ -5,34 +5,36 @@ import OpenTMClient
 struct ContentView: View {
     @Bindable var store: AppStore
 
+    private var windowTitle: String {
+        switch store.selection {
+        case .fleetOverview, .none:
+            return "My Targets"
+        case .target(_, let section):
+            return section.rawValue
+        }
+    }
+
+    private var windowSubtitle: String {
+        guard let target = store.selectedTarget else { return "" }
+        return "\(target.host):\(target.port)"
+    }
+
     var body: some View {
         NavigationSplitView {
             TargetSidebarView(store: store)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
+                .navigationSplitViewColumnWidth(min: 210, ideal: 245, max: 320)
         } detail: {
-            if let target = store.selectedTarget {
-                TargetDetailView(
-                    store: store,
-                    target: target,
-                    session: store.session(for: target.id)
-                )
-            } else {
-                ContentUnavailableView {
-                    Label("No Target Selected", systemImage: "gamecontroller")
-                } description: {
-                    Text("Add a PS3 DECR or CFW/DEX target to start a session.")
-                } actions: {
-                    HStack {
-                        Button("Discover Targets...") {
-                            store.isPresentingDiscovery = true
-                        }
-                        Button("Add Target") {
-                            store.isPresentingAddTarget = true
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                }
-            }
+            detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle(windowTitle)
+        .navigationSubtitle(windowSubtitle)
+        .inspector(isPresented: $store.isInspectorPresented) {
+            TargetInspectorView(store: store, target: store.selectedTarget)
+                .inspectorColumnWidth(min: 230, ideal: 265, max: 340)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatusBarView(store: store)
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -41,36 +43,35 @@ struct ContentView: View {
                 } label: {
                     Label("Add Target", systemImage: "plus")
                 }
+                .controlSize(.small)
                 .help("Add a new target")
-
-                Button {
-                    store.isPresentingDiscovery = true
-                } label: {
-                    Label("Discover", systemImage: "antenna.radiowaves.left.and.right")
-                }
-                .help("Scan network for PS3 targets")
             }
 
             if let target = store.selectedTarget {
                 let session = store.session(for: target.id)
+                let isDisconnected = session.connectionState == .disconnected || session.connectionState == .errorState
+
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if session.connectionState == .disconnected || session.connectionState == .errorState {
-                        Button {
-                            Task { await store.connectTarget(target.id) }
-                        } label: {
-                            Label("Connect", systemImage: "bolt.horizontal.fill")
+                    Button {
+                        Task {
+                            if isDisconnected {
+                                await store.connectTarget(target.id)
+                            } else {
+                                await store.disconnectTarget(target.id)
+                            }
                         }
-                        .disabled(!store.isServerConnected)
-                        .help("Connect to target")
-                    } else {
-                        Button {
-                            Task { await store.disconnectTarget(target.id) }
-                        } label: {
-                            Label("Disconnect", systemImage: "bolt.slash")
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(session.isSessionReady ? Color.green : (isDisconnected ? Color.secondary.opacity(0.5) : Color.orange))
+                                .frame(width: 7, height: 7)
+                            Text(session.isSessionReady ? "Connected" : (isDisconnected ? "Connect" : session.connectionState.displayName))
                         }
-                        .disabled(!store.isServerConnected)
-                        .help("Disconnect from target")
+                        .padding(.horizontal, 4)
                     }
+                    .controlSize(.small)
+                    .disabled(!store.isServerConnected)
+                    .help(isDisconnected ? "Connect to target" : "Disconnect from target")
 
                     Menu {
                         Button("Power On") { Task { await store.powerOn(target.id) } }
@@ -84,11 +85,12 @@ struct ContentView: View {
                     } label: {
                         Label("Power", systemImage: "power")
                     }
+                    .controlSize(.small)
                     .disabled(!store.isServerConnected)
-                    .help("Power & Reset controls")
+                    .help("Power & Wake-on-LAN")
 
                     Menu {
-                        Button("Load Executable (.elf / .self)...") {
+                        Button("Load Executable (.elf / .bin / .self)...") {
                             pickFile(title: "Load Executable") { url in
                                 Task { await store.loadExecutable(target.id, hostPath: url.path) }
                             }
@@ -99,29 +101,46 @@ struct ContentView: View {
                             }
                         }
                     } label: {
-                        Label("Run", systemImage: "play.circle")
+                        Label("Run", systemImage: "play.fill")
                     }
+                    .controlSize(.small)
                     .disabled(!store.isServerConnected || !session.isSessionReady)
                     .help("Load executable or install package")
-                }
-            }
 
-            ToolbarItem(placement: .status) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(store.isServerConnected ? Color.green : Color.orange)
-                        .frame(width: 8, height: 8)
-                    Text(store.serverBanner)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !store.isServerConnected {
-                        Button("Reconnect") {
-                            Task { await store.connectToServer() }
-                        }
-                        .controlSize(.small)
+                    Button {
+                        store.isDrawerPresented.toggle()
+                    } label: {
+                        Label("Toggle Console Drawer", systemImage: "rectangle.bottomthird.inset.filled")
                     }
+                    .controlSize(.small)
+                    .help("Show or hide bottom TTY / Wire Log drawer")
+
+                    Button {
+                        store.isInspectorPresented.toggle()
+                    } label: {
+                        Label("Toggle Inspector", systemImage: "sidebar.right")
+                    }
+                    .controlSize(.small)
+                    .help("Show or hide Target Properties inspector")
                 }
-                .padding(.horizontal, 6)
+            } else {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        store.isPresentingAddTarget = true
+                    } label: {
+                        Label("Add Target", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button {
+                        store.isInspectorPresented.toggle()
+                    } label: {
+                        Label("Toggle Inspector", systemImage: "sidebar.right")
+                    }
+                    .controlSize(.small)
+                    .help("Show or hide Inspector")
+                }
             }
         }
         .sheet(isPresented: $store.isPresentingAddTarget) {
@@ -150,6 +169,25 @@ struct ContentView: View {
             }
         } message: {
             Text(store.globalError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        switch store.selection {
+        case .fleetOverview, .none:
+            FleetOverviewView(store: store)
+        case .target(let id, let section):
+            if let target = store.targets.first(where: { $0.id == id }) {
+                TargetDetailView(
+                    store: store,
+                    target: target,
+                    section: section,
+                    session: store.session(for: id)
+                )
+            } else {
+                FleetOverviewView(store: store)
+            }
         }
     }
 

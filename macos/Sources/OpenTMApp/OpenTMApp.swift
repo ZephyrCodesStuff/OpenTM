@@ -14,7 +14,7 @@ struct OpenTMApp: App {
     var body: some Scene {
         WindowGroup("OpenTM") {
             ContentView(store: store)
-                .frame(minWidth: 960, minHeight: 620)
+                .frame(minWidth: 1000, minHeight: 640)
                 .task {
                     await store.startIfNeeded()
                 }
@@ -22,6 +22,7 @@ struct OpenTMApp: App {
                     store.shutdown()
                 }
         }
+        .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Target...") {
@@ -33,6 +34,17 @@ struct OpenTMApp: App {
                     store.isPresentingDiscovery = true
                 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
+            }
+            CommandMenu("View") {
+                Button("Toggle Console Drawer") {
+                    store.isDrawerPresented.toggle()
+                }
+                .keyboardShortcut("y", modifiers: [.command, .shift])
+
+                Button("Toggle Inspector") {
+                    store.isInspectorPresented.toggle()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
             }
             CommandMenu("Target") {
                 Button("Connect") {

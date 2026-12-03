@@ -15,22 +15,32 @@ public enum ServerConnectionMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum DetailTab: String, CaseIterable, Identifiable {
-    case console = "Console"
+public enum TargetSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case files = "File Explorer"
+    case fileServing = "File Serving"
     case kernel = "Kernel Explorer"
-    case wire = "Wire Log"
 
     public var id: String { rawValue }
 
     public var systemImage: String {
         switch self {
-        case .console: return "terminal"
         case .files: return "folder"
+        case .fileServing: return "externaldrive.connected.to.line.below"
         case .kernel: return "cpu"
-        case .wire: return "waveform.path.ecg"
         }
     }
+}
+
+public enum SidebarSelection: Hashable, Sendable {
+    case fleetOverview
+    case target(id: String, section: TargetSection)
+}
+
+public enum DrawerTab: String, CaseIterable, Identifiable, Sendable {
+    case console = "Console (TTY)"
+    case wire = "Wire Log"
+
+    public var id: String { rawValue }
 }
 
 public struct ConsoleLine: Identifiable, Sendable {
@@ -122,11 +132,16 @@ public final class AppStore {
         didSet { UserDefaults.standard.set(serverBinaryPath, forKey: DefaultsKey.serverBinaryPath) }
     }
 
-    // Targets & selection
+    // Targets & navigation
     public var targets: [TargetRecord] = []
-    public var selectedTargetID: String?
-    public var selectedTab: DetailTab = .console
+    public var selection: SidebarSelection? = .fleetOverview
+    public var expandedTargetIDs: Set<String> = []
     public var sessions: [String: TargetSessionState] = [:]
+
+    // Chrome visibility
+    public var isInspectorPresented: Bool = true
+    public var isDrawerPresented: Bool = true
+    public var drawerTab: DrawerTab = .console
 
     // Server connection state
     public var isServerConnected: Bool = false
@@ -162,8 +177,23 @@ public final class AppStore {
             for t in decoded {
                 self.sessions[t.id] = TargetSessionState(targetID: t.id)
             }
-            self.selectedTargetID = decoded.first?.id
+            if let first = decoded.first {
+                self.expandedTargetIDs.insert(first.id)
+                self.selection = .target(id: first.id, section: .files)
+            } else {
+                self.selection = .fleetOverview
+            }
         }
+    }
+
+    public var selectedTargetID: String? {
+        if case .target(let id, _) = selection { return id }
+        return nil
+    }
+
+    public var selectedSection: TargetSection? {
+        if case .target(_, let section) = selection { return section }
+        return nil
     }
 
     public var selectedTarget: TargetRecord? {
@@ -174,6 +204,18 @@ public final class AppStore {
     public var selectedSession: TargetSessionState? {
         guard let id = selectedTargetID else { return nil }
         return session(for: id)
+    }
+
+    public var connectedTargetCount: Int {
+        targets.filter { t in
+            let st = sessions[t.id]
+            return st?.isSessionReady == true || st?.connectionState == .ready
+        }.count
+    }
+
+    public func openTarget(_ id: String, section: TargetSection) {
+        expandedTargetIDs.insert(id)
+        selection = .target(id: id, section: section)
     }
 
     public func session(for id: String) -> TargetSessionState {
@@ -212,7 +254,6 @@ public final class AppStore {
             var launchedOwned = false
 
             if serverMode == .autoLaunch {
-                // First see if a server is already listening on the configured port.
                 do {
                     try await client.connect(host: "127.0.0.1", port: serverPort)
                     serverBanner = "Attached to 127.0.0.1:\(serverPort)"
@@ -295,7 +336,6 @@ public final class AppStore {
     }
 
     private func syncTargetsWithServer() async {
-        // 1. Fetch targets already open on the server and mirror any unknown ones.
         if let remoteTargets = try? await client.listTargets() {
             for rt in remoteTargets {
                 if !targets.contains(where: { $0.id == rt.target }) {
@@ -315,12 +355,8 @@ public final class AppStore {
                 st.statusText = rt.sessionReady ? "Session ready" : rt.state.displayName
             }
             persistTargets()
-            if selectedTargetID == nil {
-                selectedTargetID = targets.first?.id
-            }
         }
 
-        // 2. Ensure all locally saved targets are registered on the server.
         for rec in targets {
             _ = try? await client.openTarget(rec)
         }
@@ -461,7 +497,8 @@ public final class AppStore {
     public func addTarget(_ record: TargetRecord) async {
         targets.append(record)
         _ = session(for: record.id)
-        selectedTargetID = record.id
+        expandedTargetIDs.insert(record.id)
+        selection = .target(id: record.id, section: .files)
         persistTargets()
         if isServerConnected {
             await runAction(targetID: record.id) {
@@ -482,14 +519,27 @@ public final class AppStore {
         }
     }
 
+    public func setServeDir(_ id: String, dir: String) async {
+        if let idx = targets.firstIndex(where: { $0.id == id }) {
+            targets[idx].serveDir = dir
+            persistTargets()
+        }
+        if isServerConnected {
+            await runAction(targetID: id) {
+                try await self.client.setServeDir(id, dir: dir)
+            }
+        }
+    }
+
     public func deleteTarget(_ id: String) async {
         if isServerConnected {
             try? await client.closeTarget(id)
         }
         targets.removeAll { $0.id == id }
         sessions.removeValue(forKey: id)
+        expandedTargetIDs.remove(id)
         if selectedTargetID == id {
-            selectedTargetID = targets.first?.id
+            selection = .fleetOverview
         }
         persistTargets()
     }
@@ -563,7 +613,6 @@ public final class AppStore {
         await runAction(targetID: id) {
             try await self.client.listDirectory(id, path: path)
         }
-        // In case of error, stop spinner.
         if st.lastError != nil {
             st.isLoadingDirectory = false
         }

@@ -10,8 +10,7 @@ struct KernelExplorerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top action bar
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
                     Task { await store.refreshProcesses(target.id) }
                 } label: {
@@ -20,7 +19,7 @@ struct KernelExplorerView: View {
                 .disabled(!session.isSessionReady)
 
                 if let pid = session.selectedPid {
-                    Divider().frame(height: 16)
+                    Divider().frame(height: 14)
                     Button("Pause") {
                         Task {
                             await store.pauseProcess(target.id, pid: pid)
@@ -60,9 +59,10 @@ struct KernelExplorerView: View {
                     .disabled(!session.isSessionReady)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.background.secondary)
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.bar)
 
             Divider()
 
@@ -75,20 +75,20 @@ struct KernelExplorerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HSplitView {
-                    // Left: Process list
                     List(session.processes, selection: $session.selectedPid) { proc in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(proc.displayName)
-                                    .font(.headline)
+                                    .fontWeight(.medium)
                                     .lineLimit(1)
                                 Spacer()
                                 Text(proc.pid)
                                     .font(.caption.monospaced())
                                     .foregroundStyle(.secondary)
                             }
-                            Text("PPU: \(proc.ppuThreads) • SPU: \(proc.spuThreads) • Mem: \(ByteCountFormatter.string(fromByteCount: proc.localMemory, countStyle: .memory))")
+                            Text("PPU: \(proc.ppuThreads) • SPU: \(proc.spuThreads) • \(ByteCountFormatter.string(fromByteCount: proc.localMemory, countStyle: .memory))")
                                 .font(.caption)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 2)
@@ -104,9 +104,8 @@ struct KernelExplorerView: View {
                             )
                         }
                     }
-                    .frame(minWidth: 230, idealWidth: 270, maxWidth: 360, maxHeight: .infinity)
+                    .frame(minWidth: 220, idealWidth: 260, maxWidth: 340, maxHeight: .infinity)
 
-                    // Right: Kernel object drill-down
                     VStack(spacing: 0) {
                         Picker("Object Type", selection: $selectedKind) {
                             ForEach(KernelObjectKind.allCases) { kind in
@@ -115,6 +114,7 @@ struct KernelExplorerView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
+                        .controlSize(.small)
                         .padding(8)
 
                         Divider()
@@ -162,17 +162,19 @@ struct KernelExplorerView: View {
                 TableColumn("ID") { Text($0.id).font(.system(.body, design: .monospaced)) }.width(min: 80, ideal: 100)
                 TableColumn("Name", value: \.name)
                 TableColumn("State", value: \.stateName).width(min: 80, ideal: 110)
-                TableColumn("Priority") { Text("\($0.priority) (base \($0.basePriority))") }.width(min: 90, ideal: 110)
+                TableColumn("Priority") { Text("\($0.priority) (base \($0.basePriority))").monospacedDigit() }.width(min: 90, ideal: 110)
                 TableColumn("Stack") { Text("\($0.stackAddr) (\($0.stackSize) B)").font(.system(.caption, design: .monospaced)) }
             }
+            .alternatingRowBackgrounds()
         case .modules:
             Table(session.modules) {
                 TableColumn("Handle") { Text($0.id).font(.system(.body, design: .monospaced)) }.width(min: 80, ideal: 95)
                 TableColumn("Name", value: \.name)
                 TableColumn("Version", value: \.version).width(min: 60, ideal: 75)
-                TableColumn("Size") { Text(ByteCountFormatter.string(fromByteCount: $0.memSize, countStyle: .memory)) }.width(min: 70, ideal: 90)
+                TableColumn("Size") { Text(ByteCountFormatter.string(fromByteCount: $0.memSize, countStyle: .memory)).monospacedDigit() }.width(min: 70, ideal: 90)
                 TableColumn("Path", value: \.path)
             }
+            .alternatingRowBackgrounds()
         case .mutexes:
             mutexTable(session.mutexes)
         case .lwmutexes:
@@ -183,20 +185,23 @@ struct KernelExplorerView: View {
                 TableColumn("Name", value: \.name)
                 TableColumn("Mutex ID") { Text($0.mutexId).font(.system(.body, design: .monospaced)) }
             }
+            .alternatingRowBackgrounds()
         case .eventQueues:
             Table(session.eventQueues) {
                 TableColumn("Handle") { Text($0.id).font(.system(.body, design: .monospaced)) }.width(min: 90, ideal: 110)
                 TableColumn("Name", value: \.name)
                 TableColumn("Key") { Text($0.key).font(.system(.body, design: .monospaced)) }
-                TableColumn("Queued / Size") { Text("\($0.queued) / \($0.size)") }.width(min: 90, ideal: 110)
+                TableColumn("Queued / Size") { Text("\($0.queued) / \($0.size)").monospacedDigit() }.width(min: 90, ideal: 110)
             }
+            .alternatingRowBackgrounds()
         case .containers:
             Table(session.containers) {
                 TableColumn("ID") { Text($0.id).font(.system(.body, design: .monospaced)) }
                 TableColumn("Parent") { Text($0.parent).font(.system(.body, design: .monospaced)) }
-                TableColumn("Total") { Text(ByteCountFormatter.string(fromByteCount: $0.total, countStyle: .memory)) }
-                TableColumn("Available") { Text(ByteCountFormatter.string(fromByteCount: $0.available, countStyle: .memory)) }
+                TableColumn("Total") { Text(ByteCountFormatter.string(fromByteCount: $0.total, countStyle: .memory)).monospacedDigit() }
+                TableColumn("Available") { Text(ByteCountFormatter.string(fromByteCount: $0.available, countStyle: .memory)).monospacedDigit() }
             }
+            .alternatingRowBackgrounds()
         }
     }
 
@@ -205,8 +210,9 @@ struct KernelExplorerView: View {
             TableColumn("Handle") { Text($0.id).font(.system(.body, design: .monospaced)) }.width(min: 90, ideal: 110)
             TableColumn("Name", value: \.name)
             TableColumn("Owner") { Text($0.owner).font(.system(.body, design: .monospaced)) }
-            TableColumn("Locks") { Text("\($0.lockCount)") }.width(min: 55, ideal: 70)
+            TableColumn("Locks") { Text("\($0.lockCount)").monospacedDigit() }.width(min: 55, ideal: 70)
             TableColumn("Recursive") { Text($0.recursive != 0 ? "Yes" : "No") }.width(min: 70, ideal: 80)
         }
+        .alternatingRowBackgrounds()
     }
 }
