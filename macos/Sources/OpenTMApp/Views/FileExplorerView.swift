@@ -14,6 +14,14 @@ struct FileExplorerView: View {
     @State private var renamingEntry: FileEntry?
     @State private var renameText = ""
 
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        f.doesRelativeDateFormatting = true
+        return f
+    }()
+
     private var selectedEntry: FileEntry? {
         guard let id = selectedEntryID else { return nil }
         return session.directoryEntries.first { $0.id == id }
@@ -22,7 +30,7 @@ struct FileExplorerView: View {
     var body: some View {
         VStack(spacing: 0) {
             // Path & action bar
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
                     navigate(to: parentPath(of: session.currentPath))
                 } label: {
@@ -33,7 +41,7 @@ struct FileExplorerView: View {
 
                 TextField("/dev_hdd0/", text: $pathInput)
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.system(.callout, design: .monospaced))
                     .onSubmit {
                         navigate(to: pathInput)
                     }
@@ -46,7 +54,7 @@ struct FileExplorerView: View {
                 .disabled(!session.isSessionReady)
                 .help("Refresh directory")
 
-                Divider().frame(height: 16)
+                Divider().frame(height: 14)
 
                 Button {
                     newFolderName = ""
@@ -63,18 +71,19 @@ struct FileExplorerView: View {
                 }
                 .disabled(!session.isSessionReady)
 
-                Button {
-                    if let entry = selectedEntry, !entry.dir {
+                if let entry = selectedEntry, !entry.dir {
+                    Button {
                         downloadFile(entry)
+                    } label: {
+                        Label("Download", systemImage: "square.and.arrow.down")
                     }
-                } label: {
-                    Label("Download", systemImage: "square.and.arrow.down")
+                    .disabled(!session.isSessionReady)
                 }
-                .disabled(!session.isSessionReady || selectedEntry == nil || selectedEntry?.dir == true)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.background.secondary)
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.bar)
 
             Divider()
 
@@ -84,30 +93,42 @@ struct FileExplorerView: View {
                     systemImage: "folder.badge.questionmark",
                     description: Text("Connect to the target to browse its filesystem.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Table(session.directoryEntries, selection: $selectedEntryID) {
                     TableColumn("Name") { entry in
                         HStack(spacing: 6) {
-                            Image(systemName: entry.dir ? "folder.fill" : "doc")
-                                .foregroundStyle(entry.dir ? .blue : .secondary)
+                            Image(systemName: iconName(for: entry))
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(entry.dir ? Color.accentColor : Color.secondary)
                             Text(entry.name)
                                 .font(.system(.body, design: .monospaced))
+                                .lineLimit(1)
                         }
                     }
+                    .width(min: 180, ideal: 260)
+
+                    TableColumn("Kind") { entry in
+                        Text(kindLabel(for: entry))
+                            .foregroundStyle(.secondary)
+                    }
+                    .width(min: 90, ideal: 125, max: 160)
+
                     TableColumn("Size") { entry in
                         Text(entry.formattedSize)
-                            .font(.system(.callout, design: .monospaced))
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .width(min: 70, ideal: 95, max: 130)
+                    .width(min: 70, ideal: 90, max: 120)
 
-                    TableColumn("Mode") { entry in
-                        Text(entry.permissionsOctal)
-                            .font(.system(.callout, design: .monospaced))
+                    TableColumn("Modified") { entry in
+                        Text(formattedDate(for: entry))
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .width(min: 55, ideal: 70, max: 90)
+                    .width(min: 110, ideal: 145, max: 190)
                 }
+                .alternatingRowBackgrounds()
                 .contextMenu(forSelectionType: FileEntry.ID.self) { ids in
                     if let id = ids.first,
                        let entry = session.directoryEntries.first(where: { $0.id == id }) {
@@ -143,7 +164,8 @@ struct FileExplorerView: View {
                 .overlay {
                     if session.isLoadingDirectory {
                         ProgressView("Listing \(session.currentPath)...")
-                            .padding()
+                            .controlSize(.small)
+                            .padding(10)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
@@ -190,6 +212,39 @@ struct FileExplorerView: View {
             }
             Button("Cancel", role: .cancel) { renamingEntry = nil }
         }
+    }
+
+    private func iconName(for entry: FileEntry) -> String {
+        if entry.dir { return "folder.fill" }
+        let ext = (entry.name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "bin", "self", "elf", "sprx": return "shippingbox"
+        case "sfo", "sft", "xml", "cfg": return "doc.text"
+        case "png", "jpg", "jpeg", "dds": return "photo"
+        case "pkg": return "archivebox"
+        default: return "doc"
+        }
+    }
+
+    private func kindLabel(for entry: FileEntry) -> String {
+        if entry.dir { return "Folder" }
+        let ext = (entry.name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "bin", "self", "elf": return "PS3 Executable"
+        case "sprx": return "PS3 Module"
+        case "sfo": return "System Param"
+        case "pkg": return "Package"
+        case "png": return "PNG Image"
+        case "jpg", "jpeg": return "JPEG Image"
+        case "txt", "log": return "Text Document"
+        default: return ext.isEmpty ? "File" : "\(ext.uppercased()) File"
+        }
+    }
+
+    private func formattedDate(for entry: FileEntry) -> String {
+        guard entry.mtime > 0 else { return "--" }
+        let date = Date(timeIntervalSince1970: TimeInterval(entry.mtime))
+        return Self.dateFormatter.string(from: date)
     }
 
     private func navigate(to raw: String) {
