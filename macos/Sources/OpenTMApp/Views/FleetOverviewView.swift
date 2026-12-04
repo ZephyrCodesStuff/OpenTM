@@ -72,7 +72,6 @@ struct FleetOverviewView: View {
                             if isConnected {
                                 Button("Open Console") {
                                     store.isDrawerPresented = true
-                                    store.drawerTab = .console
                                     store.openTarget(target.id, section: .files)
                                 }
                                 .buttonStyle(.bordered)
@@ -155,7 +154,6 @@ struct FleetOverviewView: View {
                         }
                         Button("Open Console") {
                             store.isDrawerPresented = true
-                            store.drawerTab = .console
                             store.openTarget(target.id, section: .files)
                         }
 
