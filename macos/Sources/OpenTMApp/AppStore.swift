@@ -19,6 +19,7 @@ public enum TargetSection: String, CaseIterable, Identifiable, Hashable, Sendabl
     case files = "File Explorer"
     case fileServing = "File Serving"
     case kernel = "Kernel Explorer"
+    case wire = "Wire Log"
 
     public var id: String { rawValue }
 
@@ -27,20 +28,19 @@ public enum TargetSection: String, CaseIterable, Identifiable, Hashable, Sendabl
         case .files: return "folder"
         case .fileServing: return "externaldrive.connected.to.line.below"
         case .kernel: return "cpu"
+        case .wire: return "waveform.path.ecg"
         }
+    }
+
+    /// Wire Log occupies the full workspace height; the other tabs keep the bottom TTY drawer.
+    public var showsBottomDrawer: Bool {
+        self != .wire
     }
 }
 
 public enum SidebarSelection: Hashable, Sendable {
     case fleetOverview
     case target(id: String, section: TargetSection)
-}
-
-public enum DrawerTab: String, CaseIterable, Identifiable, Sendable {
-    case console = "Console (TTY)"
-    case wire = "Wire Log"
-
-    public var id: String { rawValue }
 }
 
 public struct ConsoleLine: Identifiable, Sendable {
@@ -63,6 +63,8 @@ public final class TargetSessionState {
 
     public var consoleLines: [ConsoleLine] = []
     public var wireLines: [String] = []
+    var wirePackets: [WirePacket] = []
+    private var nextPacketIndex: Int = 1
 
     public var currentPath: String = "/"
     public var directoryEntries: [FileEntry] = []
@@ -101,6 +103,18 @@ public final class TargetSessionState {
         if wireLines.count > Self.maxLines {
             wireLines.removeFirst(wireLines.count - Self.maxLines)
         }
+        let packet = WirePacket.parse(line: line, index: nextPacketIndex)
+        nextPacketIndex += 1
+        wirePackets.append(packet)
+        if wirePackets.count > Self.maxLines {
+            wirePackets.removeFirst(wirePackets.count - Self.maxLines)
+        }
+    }
+
+    public func clearWire() {
+        wireLines.removeAll()
+        wirePackets.removeAll()
+        nextPacketIndex = 1
     }
 }
 
@@ -141,7 +155,6 @@ public final class AppStore {
     // Chrome visibility
     public var isInspectorPresented: Bool = true
     public var isDrawerPresented: Bool = true
-    public var drawerTab: DrawerTab = .console
 
     // Server connection state
     public var isServerConnected: Bool = false
@@ -422,8 +435,10 @@ public final class AppStore {
             st.isSessionReady = false
             st.statusText = "Target down: \(reason)"
             st.appendWire("[down] \(reason)")
-        case .tty(let target, let text):
-            session(for: target).appendConsole(text)
+        case .tty:
+            // `opentm_server` emits both `tty` and `tty_stream` for every TTY chunk;
+            // consume `tty_stream` (which carries the stream channel) to avoid duplicate lines.
+            break
         case .ttyStream(let target, let stream, let text):
             session(for: target).appendConsole(text, stream: stream)
         case .clearConsole(let target):

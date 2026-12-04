@@ -30,7 +30,7 @@ struct TargetDetailView: View {
                 Divider()
             }
 
-            if store.isDrawerPresented {
+            if section.showsBottomDrawer && store.isDrawerPresented {
                 VSplitView {
                     // Keeping a stable container around the top pane prevents VSplitView
                     // from resetting or jumping the divider when switching sidebar tabs.
@@ -40,7 +40,7 @@ struct TargetDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
                     .layoutPriority(1)
 
-                    BottomDrawerView(store: store, session: session)
+                    BottomDrawerView(session: session)
                         .frame(maxWidth: .infinity, minHeight: 140, idealHeight: 210, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,6 +61,8 @@ struct TargetDetailView: View {
             FileServingView(store: store, target: target)
         case .kernel:
             KernelExplorerView(store: store, target: target, session: session)
+        case .wire:
+            WireLogView(session: session)
         }
     }
 }

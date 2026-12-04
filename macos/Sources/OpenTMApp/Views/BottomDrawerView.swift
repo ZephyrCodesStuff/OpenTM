@@ -2,53 +2,36 @@ import SwiftUI
 import AppKit
 
 struct BottomDrawerView: View {
-    @Bindable var store: AppStore
     let session: TargetSessionState
 
     @State private var searchText = ""
     @State private var autoScroll = true
 
     private var displayedText: String {
-        switch store.drawerTab {
-        case .console:
-            let lines = session.consoleLines.map { line in
-                if let stream = line.stream {
-                    return "[\(stream)] \(line.text)"
-                }
-                return line.text
+        let lines = session.consoleLines.map { line in
+            if let stream = line.stream {
+                return "[\(stream)] \(line.text)"
             }
-            let filtered = searchText.isEmpty
-                ? lines
-                : lines.filter { $0.localizedCaseInsensitiveContains(searchText) }
-            return filtered.joined(separator: "\n")
-        case .wire:
-            let filtered = searchText.isEmpty
-                ? session.wireLines
-                : session.wireLines.filter { $0.localizedCaseInsensitiveContains(searchText) }
-            return filtered.joined(separator: "\n")
+            return line.text
         }
+        let filtered = searchText.isEmpty
+            ? lines
+            : lines.filter { $0.localizedCaseInsensitiveContains(searchText) }
+        return filtered.joined(separator: "\n")
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("", selection: $store.drawerTab) {
-                    ForEach(DrawerTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 210)
+                Label("Console (TTY)", systemImage: "terminal")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 Spacer()
 
-                TextField(
-                    store.drawerTab == .console ? "Filter TTY output..." : "Filter wire log...",
-                    text: $searchText
-                )
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 240)
+                TextField("Filter TTY output...", text: $searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
 
                 Toggle("Auto-scroll", isOn: $autoScroll)
                     .toggleStyle(.checkbox)
@@ -59,10 +42,7 @@ struct BottomDrawerView: View {
                 }
 
                 Button("Clear") {
-                    switch store.drawerTab {
-                    case .console: session.consoleLines.removeAll()
-                    case .wire: session.wireLines.removeAll()
-                    }
+                    session.consoleLines.removeAll()
                 }
             }
             .controlSize(.small)

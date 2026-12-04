@@ -20,6 +20,7 @@ struct ContentView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
         NavigationSplitView {
             TargetSidebarView(store: store)
                 .navigationSplitViewColumnWidth(min: 210, ideal: 245, max: 320)
@@ -33,8 +34,7 @@ struct ContentView: View {
             TargetInspectorView(store: store, target: store.selectedTarget)
                 .inspectorColumnWidth(min: 230, ideal: 265, max: 340)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusBarView(store: store)
+        StatusBarView(store: store)
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -107,13 +107,15 @@ struct ContentView: View {
                     .disabled(!store.isServerConnected || !session.isSessionReady)
                     .help("Load executable or install package")
 
-                    Button {
-                        store.isDrawerPresented.toggle()
-                    } label: {
-                        Label("Toggle Console Drawer", systemImage: "rectangle.bottomthird.inset.filled")
+                    if store.selectedSection?.showsBottomDrawer == true {
+                        Button {
+                            store.isDrawerPresented.toggle()
+                        } label: {
+                            Label("Toggle Console Drawer", systemImage: "rectangle.bottomthird.inset.filled")
+                        }
+                        .controlSize(.small)
+                        .help("Show or hide bottom Console (TTY) drawer")
                     }
-                    .controlSize(.small)
-                    .help("Show or hide bottom TTY / Wire Log drawer")
 
                     Button {
                         store.isInspectorPresented.toggle()
