@@ -80,7 +80,17 @@ struct ContentView: View {
                             Task { await store.powerKill(target.id) }
                         }
                         Divider()
-                        Button("Reset Target") { Task { await store.resetTarget(target.id) } }
+                        Menu("Reset") {
+                            Button("Reset (Current Mode)") {
+                                Task { await store.resetTarget(target.id) }
+                            }
+                            Divider()
+                            ForEach(ResetMode.standardModes) { mode in
+                                Button("Reset to \(mode.displayName)") {
+                                    Task { await store.resetTarget(target.id, mode: mode) }
+                                }
+                            }
+                        }
                         Button("Wake on LAN") { Task { await store.wakeOnLan(target.id) } }
                     } label: {
                         Label("Power", systemImage: "power")

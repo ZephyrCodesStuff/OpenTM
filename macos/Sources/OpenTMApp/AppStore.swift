@@ -596,8 +596,19 @@ public final class AppStore {
         await ensureOpenedAndRun(id) { try await self.client.powerKill(id) }
     }
 
-    public func resetTarget(_ id: String) async {
-        await ensureOpenedAndRun(id) { try await self.client.resetTarget(id) }
+    public func resetTarget(_ id: String, mode: ResetMode? = nil) async {
+        guard var record = targets.first(where: { $0.id == id }) else { return }
+        if let mode {
+            record.resetMode = mode.rawValue
+            if let idx = targets.firstIndex(where: { $0.id == id }) {
+                targets[idx] = record
+                persistTargets()
+            }
+        }
+        await runAction(targetID: id) {
+            _ = try await self.client.openTarget(record)
+            try await self.client.resetTarget(id)
+        }
     }
 
     public func wakeOnLan(_ id: String) async {

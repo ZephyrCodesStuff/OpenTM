@@ -44,6 +44,29 @@ public enum ConnectionState: Int, Sendable, Codable {
     }
 }
 
+/// Mirrors `opentm::tm_ui::target_record::reset_mode_t`.
+public enum ResetMode: Int, Sendable, Codable, CaseIterable, Identifiable {
+    case debug = 0
+    case systemSoftware = 1
+    case release = 2
+    case advanced = 3
+
+    public var id: Int { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .debug: return "Debug Mode"
+        case .systemSoftware: return "System Software Mode"
+        case .release: return "Release Mode"
+        case .advanced: return "Advanced"
+        }
+    }
+
+    public static var standardModes: [ResetMode] {
+        [.debug, .systemSoftware, .release]
+    }
+}
+
 /// Mirrors `opentm::tm_core::target_timeouts`.
 public struct TargetTimeouts: Sendable, Codable, Equatable {
     public var defaultMs: Int = 3000
@@ -96,8 +119,8 @@ public struct TargetRecord: Sendable, Codable, Equatable, Identifiable {
         serveDir: String = "",
         homeDir: String = "",
         resetMode: Int = 0,
-        resetBootValue: UInt64 = 0,
-        resetBootMask: UInt64 = 0,
+        resetBootValue: UInt64 = 0x10,
+        resetBootMask: UInt64 = 0x11,
         resetSystemValue: UInt64 = 0,
         resetSystemMask: UInt64 = 0,
         timeouts: TargetTimeouts = TargetTimeouts()

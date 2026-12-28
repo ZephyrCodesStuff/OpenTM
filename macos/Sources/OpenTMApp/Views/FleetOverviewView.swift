@@ -128,8 +128,16 @@ struct FleetOverviewView: View {
 
                         Divider()
 
-                        Button("Reset Target") {
-                            Task { await store.resetTarget(target.id) }
+                        Menu("Reset") {
+                            Button("Reset (Current Mode)") {
+                                Task { await store.resetTarget(target.id) }
+                            }
+                            Divider()
+                            ForEach(ResetMode.standardModes) { mode in
+                                Button("Reset to \(mode.displayName)") {
+                                    Task { await store.resetTarget(target.id, mode: mode) }
+                                }
+                            }
                         }
                         .disabled(!store.isServerConnected)
 

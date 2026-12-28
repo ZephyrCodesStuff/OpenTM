@@ -82,8 +82,18 @@ struct TargetSidebarView: View {
         }
         .disabled(!store.isServerConnected || !session.isSessionReady)
         Divider()
-        Button("Reset Target") { Task { await store.resetTarget(target.id) } }
-            .disabled(!store.isServerConnected)
+        Menu("Reset") {
+            Button("Reset (Current Mode)") {
+                Task { await store.resetTarget(target.id) }
+            }
+            Divider()
+            ForEach(ResetMode.standardModes) { mode in
+                Button("Reset to \(mode.displayName)") {
+                    Task { await store.resetTarget(target.id, mode: mode) }
+                }
+            }
+        }
+        .disabled(!store.isServerConnected)
         Menu("Power") {
             Button("Power On") { Task { await store.powerOn(target.id) } }
             Button("Power Off") { Task { await store.powerOff(target.id) } }
